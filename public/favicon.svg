@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 58 58">
+  <style>
+    .k { fill: #08090b; } .r { stroke: #a2a8b2; }
+    @media (prefers-color-scheme: dark) { .k { fill: #eef0f3; } .r { stroke: #353943; } }
+  </style>
+  <line class="r" x1="8" y1="16" x2="56" y2="16" stroke-width="1.5"/>
+  <polyline points="8,16 32,50 56,16" fill="none" stroke="#2f5ff0" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle class="k" cx="8" cy="16" r="4.5"/>
+  <circle class="k" cx="56" cy="16" r="4.5"/>
+</svg>

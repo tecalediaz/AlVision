@@ -65,7 +65,8 @@ button { font: inherit; color: inherit; }
   pointer-events: none;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
-.brand { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 16px; letter-spacing: -0.03em; }
+.mark { width: 20px; height: 20px; flex: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8)); }
 .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #4a4f58; }
 .status[data-state="live"] .dot { background: var(--blue); }

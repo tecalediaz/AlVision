@@ -88,7 +88,7 @@ Una sola familia, Schibsted Grotesk (autoalojada en `public/fonts`), con cifras 
 
 ## Layout
 
-- Arriba: «AlVision» a la izquierda, estado (punto + texto) a la derecha, 22 × 28 px de margen.
+- Arriba: la marca (isotipo + «AlVision») a la izquierda, estado (punto + texto) a la derecha, 22 × 28 px de margen.
 - Abajo: una barra centrada, 24 px del borde: afinación · volumen · cámara/video · deshacer/limpiar · contador. Separadores de 1 px.
 - Pista centrada a 92 px del borde inferior, texto con sombra para leerse sobre el video.
 - Intro: texto alineado a la izquierda sobre la cámara oscurecida, sin tarjeta: titular, tres pasos numerados en azul, botón principal y un enlace secundario.
@@ -99,6 +99,7 @@ Una sola sombra: la de la barra (`0 8px 24px rgba(0,0,0,.4)`). Sin blur de fondo
 
 ## Components
 
+- **Marca:** isotipo «V pulsada» + logotipo «AlVision». El isotipo es una cuerda pulsada que forma una V: dos puntos (las manos) en `#eef0f3`, la cuerda en reposo como línea fina al 35 % y la V en azul `#2f5ff0`. Se define una sola vez como `<symbol id="isotipo">` en `index.html` (20 px en la cabecera) y como `public/favicon.svg`, que se adapta al tema claro u oscuro de la pestaña. El logotipo es texto vivo: Schibsted Grotesk 600, 16 px, interletrado −0.03em.
 - **Botón de barra:** 38 px de alto, texto secundario, hover con fondo blanco al 6 %, activo con fondo azul al 20 %. Los controles se pueden pulsar con un pellizco: el hover de mano dibuja un contorno azul de 2 px.
 - **Botón principal:** azul sólido, 50 px, radio 8 px.
 - **Volumen:** línea de 2 px con relleno azul y tirador blanco de 12 px.

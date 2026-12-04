@@ -6,10 +6,20 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#08090b" />
     <title>AlVision · Cuerdas de aire</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="isotipo" viewBox="2 2 60 60">
+        <line x1="8" y1="16" x2="56" y2="16" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5" />
+        <polyline points="8,16 32,50 56,16" fill="none" stroke="#2f5ff0" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" />
+        <circle cx="8" cy="16" r="4" fill="currentColor" />
+        <circle cx="56" cy="16" r="4" fill="currentColor" />
+      </symbol>
+    </svg>
+
     <main id="stage" class="stage">
       <video id="video" class="video" playsinline muted></video>
       <div class="shade" aria-hidden="true"></div>
@@ -17,7 +27,7 @@
     </main>
 
     <header class="top" inert>
-      <span class="brand">AlVision</span>
+      <span class="brand"><svg class="mark" aria-hidden="true"><use href="#isotipo" /></svg>AlVision</span>
       <div class="status" id="status" data-state="off">
         <span class="dot" aria-hidden="true"></span>
         <span id="status-text" aria-live="polite">Cámara apagada</span>
@@ -63,7 +73,7 @@
     </section>
 
     <section class="desktop-only" aria-labelledby="desktop-title">
-      <p class="brand">AlVision</p>
+      <p class="brand"><svg class="mark" aria-hidden="true"><use href="#isotipo" /></svg>AlVision</p>
       <h1 id="desktop-title">Solo para computadoras.</h1>
       <p>Se toca con las dos manos frente a la cámara de una notebook o una PC de escritorio.</p>
     </section>
