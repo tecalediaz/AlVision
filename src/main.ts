@@ -44,9 +44,13 @@ let cameraOn = false;
 let detectFps = 0;
 let plucked = false;
 
+/** En móviles la app no corre: sólo se muestra el aviso de escritorio. */
+const MOBILE = matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)").matches;
+
 // El modelo (~8 MB + runtime WASM) se precarga mientras se lee la introducción.
-let detectorReady: Promise<void> = detector.load();
-detectorReady.catch(() => undefined);
+let detectorReady: Promise<void> | null = MOBILE ? null : detector.load();
+detectorReady?.catch(() => undefined);
+
 
 /* ───────────── Estado y pistas ───────────── */
 
@@ -58,7 +62,7 @@ function setStatus(state: "off" | "search" | "live" | "error", text: string): vo
 let hintTimer = 0;
 function hint(text: string, ms = 0): void {
   window.clearTimeout(hintTimer);
-  hintEl.textContent = text;
+  if (text) hintEl.textContent = text;
   hintEl.classList.toggle("show", text.length > 0);
   if (ms > 0) hintTimer = window.setTimeout(() => hintEl.classList.remove("show"), ms);
 }
@@ -66,13 +70,9 @@ function hint(text: string, ms = 0): void {
 function refreshHint(): void {
   if (!running) return;
   if (strings.count === 0) {
-    hint(
-      cameraOn
-        ? "Pellizcá con las dos manos a la vez: cada una sostiene un extremo. Soltá para fijar la cuerda."
-        : "Arrastrá con el mouse para tender una cuerda.",
-    );
+    hint(cameraOn ? "Pellizcá con las dos manos y separalas" : "Arrastrá para tender una cuerda");
   } else if (!plucked) {
-    hint(cameraOn ? "Pasá la punta del índice a través de la cuerda." : "Pasá el cursor a través de la cuerda.");
+    hint(cameraOn ? "Cruzá la cuerda con el índice" : "Cruzá la cuerda con el cursor");
   } else {
     hint("");
   }
@@ -116,14 +116,14 @@ function handle(events: InteractionEvent[], now: number): void {
         renderer.pluck(s.id, e.t, e.amp, e.at, now);
         if (!plucked) {
           plucked = true;
-          hint("Así suena. Tendé más cuerdas o probá con las dos manos.", 3500);
+          hint("Así suena · tendé otra", 3500);
         }
         break;
       }
       case "commit": {
         const s = strings.add(e.a, e.b, renderer.width, renderer.height);
         if (!s) {
-          hint(`Máximo ${MAX_STRINGS} cuerdas. Deshacé alguna para tender otra.`, 3000);
+          hint(`Máximo ${MAX_STRINGS} cuerdas · deshacé una`, 3000);
           break;
         }
         refreshStrings();
@@ -219,7 +219,7 @@ let oneHandHint = false;
 function guideOneHand(): void {
   const holding = hands.filter((h) => h.pinching && !h.stale && !pressed.has(`hand-${h.id}`)).length;
   const show = holding === 1 && controller.drafts.length === 0;
-  if (show && !oneHandHint) hint("Ahora pellizcá con la otra mano: cada una sostiene un extremo.");
+  if (show && !oneHandHint) hint("Ahora pellizcá con la otra mano");
   if (!show && oneHandHint) refreshHint();
   oneHandHint = show;
 }
@@ -304,6 +304,8 @@ function friendlyError(err: unknown): string {
 function enterStage(): void {
   running = true;
   intro.classList.add("gone");
+  for (const el of document.querySelectorAll(".top, .bar")) el.removeAttribute("inert");
+  btnStart.blur();
   refreshStrings();
   refreshHint();
 }
@@ -321,7 +323,7 @@ async function startWithCamera(): Promise<void> {
     btnCamera.title = cam.label;
     setStatus("search", "Cargando modelo de manos");
     try {
-      await detectorReady;
+      await (detectorReady ??= detector.load());
     } catch {
       detectorReady = detector.load();
       await detectorReady;
@@ -346,7 +348,7 @@ async function startWithMouse(): Promise<void> {
   audio.setVolume(Number(volume.value));
   setStatus("off", "Modo mouse");
   video.classList.add("hidden");
-  btnVideo.classList.remove("on");
+  btnVideo.setAttribute("aria-pressed", "false");
   enterStage();
 }
 
@@ -379,10 +381,12 @@ function clearAll(): void {
 btnUndo.addEventListener("click", undo);
 btnClear.addEventListener("click", clearAll);
 volume.addEventListener("input", () => audio.setVolume(Number(volume.value)));
-btnVideo.classList.add("on");
+const paintVolume = () => volume.style.setProperty("--fill", `${Number(volume.value) * 100}%`);
+volume.addEventListener("input", paintVolume);
+paintVolume();
 btnVideo.addEventListener("click", () => {
   const hidden = video.classList.toggle("hidden");
-  btnVideo.classList.toggle("on", !hidden);
+  btnVideo.setAttribute("aria-pressed", String(!hidden));
 });
 btnCamera.addEventListener("click", async () => {
   if (!cameraOn) return;
@@ -390,7 +394,8 @@ btnCamera.addEventListener("click", async () => {
     const cam = await camera.next();
     if (cam) hint(cam.label, 1800);
   } catch (err) {
-    hint(friendlyError(err), 4000);
+    console.error(err);
+    hint("No se pudo cambiar de cámara", 4000);
   }
 });
 for (const b of tuningButtons) {
@@ -399,9 +404,7 @@ for (const b of tuningButtons) {
     strings.save();
     refreshStrings();
     hint(
-      strings.tuning === "guitar"
-        ? "Afinación de guitarra: Mi La Re Sol Si Mi, en el orden en que se tienden."
-        : "Por largo: cuanto más corta la cuerda, más aguda (escala pentatónica).",
+      strings.tuning === "guitar" ? "Guitarra · Mi La Re Sol Si Mi" : "Por largo · más corta, más aguda",
       3000,
     );
   });
@@ -478,5 +481,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && running) void audio.ctx.resume();
 });
 
-refreshStrings();
-requestAnimationFrame(render);
+if (!MOBILE) {
+  refreshStrings();
+  requestAnimationFrame(render);
+}

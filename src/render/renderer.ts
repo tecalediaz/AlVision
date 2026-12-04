@@ -14,8 +14,8 @@ interface Ripple {
   amp: number;
 }
 
-const ACCENT = [245, 181, 71] as const; // ámbar de válvula
-const STEEL = [214, 219, 226] as const;
+const ACCENT = [47, 95, 240] as const; // azul de señal
+const STEEL = [196, 201, 208] as const;
 const SEGMENTS = 64;
 const MODES = 5;
 
@@ -173,7 +173,7 @@ export class Renderer {
     if (s.wound) {
       c.save();
       c.setLineDash([1.1, 1.6]);
-      c.strokeStyle = "rgba(40,36,30,0.55)";
+      c.strokeStyle = "rgba(18,22,30,0.55)";
       c.lineWidth = s.width;
       c.stroke(path);
       c.restore();
@@ -187,7 +187,7 @@ export class Renderer {
     for (const e of [s.a, s.b]) {
       c.beginPath();
       c.arc(e.x, e.y, 5.5, 0, Math.PI * 2);
-      c.fillStyle = "#15161a";
+      c.fillStyle = "#0d0d0f";
       c.fill();
       c.lineWidth = 1.5;
       c.strokeStyle = `rgba(${ACCENT.join(",")},${0.55 + 0.45 * energy})`;
@@ -197,10 +197,10 @@ export class Renderer {
     // Nota
     const lx = s.a.x - (dx / len) * 16 + nx * 0;
     const ly = s.a.y - (dy / len) * 16;
-    c.font = "600 12px 'JetBrains Mono', ui-monospace, monospace";
+    c.font = "600 12px 'Schibsted Grotesk', 'Helvetica Neue', sans-serif";
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillStyle = `rgba(232,230,225,${0.55 + 0.45 * Math.max(energy, hover)})`;
+    c.fillStyle = `rgba(242,242,242,${0.55 + 0.45 * Math.max(energy, hover)})`;
     c.fillText(s.note, lx - (dx / len) * 10, ly - (dy / len) * 10);
   }
 
@@ -225,7 +225,7 @@ export class Renderer {
     c.save();
     c.setLineDash([2, 6]);
     c.lineWidth = 1;
-    c.strokeStyle = "rgba(232,230,225,0.35)";
+    c.strokeStyle = "rgba(242,242,242,0.35)";
     for (const g of d.guides) {
       c.beginPath();
       c.moveTo(g.from.x, g.from.y);
@@ -239,7 +239,7 @@ export class Renderer {
     c.setLineDash(valid ? [] : [6, 6]);
     c.shadowColor = `rgba(${ACCENT.join(",")},0.7)`;
     c.shadowBlur = valid ? 16 : 0;
-    c.strokeStyle = valid ? `rgba(${ACCENT.join(",")},0.95)` : "rgba(232,230,225,0.5)";
+    c.strokeStyle = valid ? `rgba(${ACCENT.join(",")},0.95)` : "rgba(242,242,242,0.5)";
     c.lineWidth = 2;
     c.beginPath();
     c.moveTo(d.a.x, d.a.y);
@@ -258,12 +258,12 @@ export class Renderer {
       const mx = (d.a.x + d.b.x) / 2;
       const my = (d.a.y + d.b.y) / 2;
       const label = `${previewNote(length)}${d.axisLocked ? "  ·  recta" : ""}`;
-      c.font = "600 12px 'JetBrains Mono', ui-monospace, monospace";
+      c.font = "600 12px 'Schibsted Grotesk', 'Helvetica Neue', sans-serif";
       const w = c.measureText(label).width + 16;
-      c.fillStyle = "rgba(14,15,18,0.85)";
+      c.fillStyle = "rgba(13,13,15,0.92)";
       roundRect(c, mx - w / 2, my - 32, w, 22, 11);
       c.fill();
-      c.fillStyle = "rgb(245,181,71)";
+      c.fillStyle = "rgb(139,166,255)";
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillText(label, mx, my - 21);
@@ -278,7 +278,7 @@ export class Renderer {
     c.save();
     c.globalAlpha = alpha;
     c.lineCap = "round";
-    c.strokeStyle = "rgba(232,230,225,0.28)";
+    c.strokeStyle = "rgba(242,242,242,0.28)";
     c.lineWidth = 1.5;
     c.beginPath();
     for (const [i, j] of HAND_CONNECTIONS) {
@@ -286,7 +286,7 @@ export class Renderer {
       c.lineTo(p[j].x, p[j].y);
     }
     c.stroke();
-    c.fillStyle = "rgba(232,230,225,0.5)";
+    c.fillStyle = "rgba(242,242,242,0.5)";
     for (const q of p) {
       c.beginPath();
       c.arc(q.x, q.y, 2, 0, Math.PI * 2);

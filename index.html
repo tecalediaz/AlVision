@@ -4,81 +4,68 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#08090b" />
     <title>AlVision · Cuerdas de aire</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
     <main id="stage" class="stage">
       <video id="video" class="video" playsinline muted></video>
-      <div class="vignette"></div>
-      <canvas id="canvas" class="canvas"></canvas>
+      <div class="shade" aria-hidden="true"></div>
+      <canvas id="canvas" class="canvas" aria-label="Escenario: cuerdas y manos"></canvas>
     </main>
 
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">AlVision</span>
-        <span class="brand-sub">cuerdas de aire</span>
-      </div>
+    <header class="top" inert>
+      <span class="brand">AlVision</span>
       <div class="status" id="status" data-state="off">
-        <span class="status-dot"></span>
-        <span id="status-text">Cámara apagada</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="status-text" aria-live="polite">Cámara apagada</span>
       </div>
     </header>
 
     <p id="hint" class="hint" aria-live="polite"></p>
+
     <pre id="debug" class="debug" hidden></pre>
 
-    <nav class="toolbar" id="toolbar" aria-label="Controles">
+    <nav class="bar" aria-label="Controles" inert>
       <div class="seg" role="radiogroup" aria-label="Afinación">
-        <button class="seg-btn" data-hand data-tuning="guitar" role="radio">Guitarra</button>
-        <button class="seg-btn" data-hand data-tuning="length" role="radio">Por largo</button>
+        <button class="btn" data-hand data-tuning="guitar" role="radio">Guitarra</button>
+        <button class="btn" data-hand data-tuning="length" role="radio">Por largo</button>
       </div>
-      <span class="sep"></span>
+      <span class="rule" aria-hidden="true"></span>
       <label class="vol" data-hand>
-        <span class="vol-label">Vol</span>
+        <span class="label">Volumen</span>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" data-hand />
       </label>
-      <span class="sep"></span>
-      <button id="btn-camera" class="tool" data-hand title="Cambiar de cámara">Cámara</button>
-      <button id="btn-video" class="tool" data-hand title="Mostrar u ocultar el video (V)">Video</button>
-      <span class="sep"></span>
+      <span class="rule" aria-hidden="true"></span>
+      <button id="btn-camera" class="btn" data-hand title="Cambiar de cámara">Cámara</button>
+      <button id="btn-video" class="btn" data-hand aria-pressed="true" title="Mostrar u ocultar el video (V)">Video</button>
+      <span class="rule" aria-hidden="true"></span>
+      <button id="btn-undo" class="btn" data-hand title="Quitar la última cuerda (Z)">Deshacer</button>
+      <button id="btn-clear" class="btn btn-danger" data-hand title="Quitar todas las cuerdas">Limpiar</button>
       <span id="count" class="count">0/12</span>
-      <button id="btn-undo" class="tool" data-hand title="Quitar la última cuerda (Z)">Deshacer</button>
-      <button id="btn-clear" class="tool danger" data-hand title="Quitar todas las cuerdas">Limpiar</button>
     </nav>
 
-    <section id="intro" class="intro" role="dialog" aria-labelledby="intro-title">
-      <div class="card">
-        <p class="eyebrow">AlVision</p>
-        <h1 id="intro-title">Tendé cuerdas en el aire.<br />Tocalas con el dedo.</h1>
-        <ol class="steps">
-          <li>
-            <span class="glyph">✦</span>
-            <div><strong>Pellizcá con las dos manos.</strong> Cada mano sostiene un extremo: estirala hasta donde quieras y soltá. La cuerda queda fija.</div>
-          </li>
-          <li>
-            <span class="glyph">↯</span>
-            <div><strong>Rasgá con el índice.</strong> Cruzá la cuerda con la punta del dedo. Cuanto más rápido, más fuerte suena.</div>
-          </li>
-          <li>
-            <span class="glyph">♪</span>
-            <div><strong>Seis cuerdas, una guitarra.</strong> Se afinan Mi La Re Sol Si Mi en el orden en que las tendés. Para tocar, usá cualquier mano.</div>
-          </li>
-        </ol>
-        <div class="actions">
-          <button id="btn-start" class="primary">Activar cámara y sonido</button>
-          <button id="btn-mouse" class="ghost">Probar con el mouse</button>
-        </div>
-        <p id="intro-error" class="error" role="alert" hidden></p>
-        <p class="fine">El video se procesa en tu equipo y no sale de esta página.</p>
+    <section id="intro" class="intro" aria-labelledby="intro-title">
+      <h1 id="intro-title">Tendé cuerdas en el aire.</h1>
+      <ol class="steps">
+        <li>Pellizcá con las dos manos a la vez y separalas: la cuerda queda fija al soltar.</li>
+        <li>Cruzala con la punta del índice para que suene.</li>
+        <li>Cuanto más rápido el cruce, más fuerte.</li>
+      </ol>
+      <div class="actions">
+        <button id="btn-start" class="primary">Activar cámara y sonido</button>
+        <button id="btn-mouse" class="link">Probar con el mouse</button>
       </div>
+      <p id="intro-error" class="error" role="alert" hidden></p>
+      <p class="fine">El video se procesa en tu equipo y no sale de esta página.</p>
+    </section>
+
+    <section class="desktop-only" aria-labelledby="desktop-title">
+      <p class="brand">AlVision</p>
+      <h1 id="desktop-title">Solo para computadoras.</h1>
+      <p>Se toca con las dos manos frente a la cámara de una notebook o una PC de escritorio.</p>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

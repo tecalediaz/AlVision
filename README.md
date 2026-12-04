@@ -4,7 +4,7 @@ Tendé cuerdas en el aire pellizcando con las dos manos y tocalas con la punta d
 
 ## Arranque
 
-Requiere Node 20 o más nuevo y un navegador basado en Chromium, Safari 17+ o Firefox.
+Requiere Node 20 o más nuevo y un navegador basado en Chromium, Safari 17+ o Firefox. Es solo para computadoras de escritorio o notebooks: en pantallas de móvil se muestra un aviso y la app no arranca.
 
 ```bash
 npm install
