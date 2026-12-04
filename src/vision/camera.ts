@@ -26,8 +26,10 @@ export class Camera {
       audio: false,
       video: {
         ...(id ? { deviceId: { exact: id } } : {}),
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        // 1080p: el video cubre toda la pantalla y en pantallas Retina 720p se ve borroso.
+        // Si la cámara no llega, el navegador entrega la mayor resolución disponible.
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
         frameRate: { ideal: 60, min: 24 },
       },
     });

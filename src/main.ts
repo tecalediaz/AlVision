@@ -198,6 +198,7 @@ function updateHandHover(): void {
 
 function renderDebug(): void {
   const lines = [
+    `cámara     ${video.videoWidth}×${video.videoHeight}`,
     `detección  ${detectFps} fps · ${detector.delegate}`,
     `pellizco   entra < ${PINCH_ENTER} · sale > ${PINCH_EXIT}`,
     "",

@@ -51,10 +51,10 @@ button { font: inherit; color: inherit; }
 .video {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; transform: scaleX(-1);
-  filter: brightness(0.62) contrast(1.05);
+  filter: brightness(0.9) contrast(1.04);
 }
 .video.hidden { visibility: hidden; }
-.shade { position: absolute; inset: 0; pointer-events: none; background: rgba(8, 9, 11, 0.3); }
+.shade { position: absolute; inset: 0; pointer-events: none; background: rgba(8, 9, 11, 0.14); }
 .canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 
 /* Arriba */
@@ -63,6 +63,7 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: space-between;
   padding: 22px 28px;
   pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 .brand { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
 .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
