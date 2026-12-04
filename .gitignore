@@ -9,3 +9,6 @@ public/models/
 # Locales del editor/herramientas
 .claude/
 .impeccable/hook.cache.json
+
+# Netlify
+.netlify/
