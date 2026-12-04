@@ -70,24 +70,25 @@ describe("precisión del seguimiento", () => {
     expect(maxLag).toBeLessThan(14);
   });
 
-  it("el extremo de la cuerda no salta cuando los dedos se abren al soltar", () => {
-    const rng = mulberry32(11);
-    const t = new HandTracker();
-    let firm = { x: 0, y: 0 };
-    let last = { x: 0, y: 0 };
-    let wasPinching = false;
-    // Pellizco firme; al soltar, el índice sube mientras el pulgar se separa.
-    for (let i = 0; i < 40; i++) {
-      const opening = Math.max(0, i - 25);
-      const ratio = i < 25 ? 0.2 : 0.2 + opening * 0.08;
-      const tipY = 300 - opening * 9; // el índice se va hacia arriba
-      const [h] = t.update([hand(640, tipY, ratio, 1, rng)], 1000 + (i * 1000) / 30, toScreen);
-      if (i === 24) firm = h.pinchPoint;
-      if (h.pinching) last = h.pinchPoint;
-      if (wasPinching && !h.pinching) break;
-      wasPinching = h.pinching;
+  it("con el pellizco ruidoso el extremo sigue a la mano en movimiento", () => {
+    // Regresión: congelar el punto cuando la relación subía dejaba el extremo
+    // clavado hasta 55 px atrás de la mano mientras se tendía la cuerda.
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const rng = mulberry32(seed);
+      const t = new HandTracker();
+      let maxErr = 0;
+      for (let i = 0; i < 75; i++) {
+        const ms = (i * 1000) / 30;
+        const x = 300 + 700 * Math.min(1, Math.max(0, (ms - 300) / 1000));
+        const ratio = Math.max(0.05, 0.22 + (rng() * 2 - 1) * 0.15);
+        // `hand` ubica la punta en (x, y); el punto de pellizco real queda debajo.
+        const y = 300;
+        const [h] = t.update([hand(x, y, ratio, 2, rng)], 1000 + ms, toScreen);
+        const truth = { x, y: y + ratio * 110 * 0.45 };
+        if (h.pinching && ms > 300) maxErr = Math.max(maxErr, Math.abs(h.pinchPoint.x - truth.x));
+      }
+      expect(maxErr, `semilla ${seed}`).toBeLessThan(9);
     }
-    expect(Math.hypot(last.x - firm.x, last.y - firm.y)).toBeLessThan(6);
   });
 });
 

@@ -59,9 +59,6 @@ export const PINCH_ENTER = 0.35;
 export const PINCH_EXIT = 0.5;
 /** Por debajo de esto el pellizco es inequívoco y entra sin esperar un segundo cuadro. */
 const PINCH_FAST = 0.25;
-/** Los dedos empiezan a separarse: el punto de pellizco se congela hasta confirmar. */
-const PINCH_LOOSEN = PINCH_ENTER + 0.04;
-const LOOSEN_RISE = 0.12;
 const ENTER_FRAMES = 2;
 const EXIT_FRAMES = 3;
 const GRACE_MS = 220;
@@ -71,12 +68,10 @@ const HANDEDNESS_PENALTY = 0.08;
 
 /*
  * Filtros One Euro con la velocidad medida en palmas por segundo. Ajustados con
- * temblor sintético de 2 px a 30 cuadros/s (ver tests/hands.test.ts): la punta
- * prioriza poco retardo para tocar; el pellizco prioriza quietud para fijar extremos.
+ * temblor sintético de 2 px a 30 cuadros/s (ver tests/precision.test.ts): menos
+ * temblor en reposo sin quedarse atrás de la mano en movimiento.
  */
-const TIP_FILTER = [0.5, 8, 4] as const;
-const PINCH_FILTER = [0.5, 2, 8] as const;
-const POINT_FILTER = [1, 4, 8] as const;
+const HAND_FILTER = [0.5, 8, 4] as const;
 
 function dist3(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -96,8 +91,6 @@ export class PinchState {
   ratio = 1;
   private started = false;
   private streak = 0;
-  /** Relación mínima alcanzada durante el pellizco actual. */
-  private minRatio = 1;
 
   update(raw: number): boolean {
     this.ratio = this.started ? this.ratio * 0.25 + raw * 0.75 : raw;
@@ -108,10 +101,8 @@ export class PinchState {
       if (this.streak >= ENTER_FRAMES || r < PINCH_FAST) {
         this.pinching = true;
         this.streak = 0;
-        this.minRatio = r;
       }
     } else {
-      this.minRatio = Math.min(this.minRatio, r);
       this.streak = r > PINCH_EXIT ? this.streak + 1 : 0;
       if (this.streak >= EXIT_FRAMES) {
         this.pinching = false;
@@ -121,10 +112,6 @@ export class PinchState {
     return this.pinching;
   }
 
-  /** Pellizco todavía activo pero los dedos se están abriendo (probable suelta). */
-  get loosening(): boolean {
-    return this.pinching && (this.ratio > PINCH_LOOSEN || this.ratio > this.minRatio + LOOSEN_RISE);
-  }
 
   get amount(): number {
     return Math.min(1, Math.max(0, (0.75 - this.ratio) / (0.75 - PINCH_ENTER)));
@@ -142,8 +129,6 @@ interface Slot {
   pinch: PinchState;
   /** Tamaño de la mano en píxeles de pantalla, suavizado (escala de los filtros). */
   scale: number;
-  /** Punto de pellizco fijado mientras los dedos se abren, para que el extremo no salte al soltar. */
-  heldPinch: Vec2 | null;
   state: TrackedHand | null;
 }
 
@@ -204,16 +189,12 @@ export class HandTracker {
       const th = screen[LM.THUMB_TIP];
       const pinchRaw = { x: (th.x + tipRaw.x) / 2, y: (th.y + tipRaw.y) / 2 };
       const pinching = slot.pinch.update(pinchRatio(hand));
-      const pinchSmooth = slot.pinchFilter.filter(pinchRaw.x, pinchRaw.y, t, k);
-      // Mientras el pellizco se afloja, el extremo queda donde estaba firme.
-      if (!pinching) slot.heldPinch = null;
-      else if (!slot.pinch.loosening || !slot.heldPinch) slot.heldPinch = pinchSmooth;
       slot.state = {
         id: slot.id,
         handedness: slot.handedness,
         points,
         tip: slot.tipFilter.filter(tipRaw.x, tipRaw.y, t, k),
-        pinchPoint: slot.heldPinch ?? pinchSmooth,
+        pinchPoint: slot.pinchFilter.filter(pinchRaw.x, pinchRaw.y, t, k),
         pinching,
         pinchAmount: slot.pinch.amount,
         pinchRatio: slot.pinch.ratio,
@@ -237,12 +218,11 @@ export class HandTracker {
       handedness: "",
       center: { x: 0, y: 0 },
       lastSeen: 0,
-      pointFilters: Array.from({ length: 21 }, () => new OneEuro2(...POINT_FILTER)),
-      tipFilter: new OneEuro2(...TIP_FILTER),
-      pinchFilter: new OneEuro2(...PINCH_FILTER),
+      pointFilters: Array.from({ length: 21 }, () => new OneEuro2(...HAND_FILTER)),
+      tipFilter: new OneEuro2(...HAND_FILTER),
+      pinchFilter: new OneEuro2(...HAND_FILTER),
       pinch: new PinchState(),
       scale: 0,
-      heldPinch: null,
       state: null,
     };
   }
