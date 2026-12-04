@@ -1,0 +1,482 @@
+import { AudioEngine } from "./audio/engine";
+import { Renderer } from "./render/renderer";
+import { segmentDistance } from "./strings/geometry";
+import { InteractionController, type InteractionEvent, type Pointer } from "./strings/interaction";
+import { MAX_STRINGS, StringSet, type LiveString } from "./strings/model";
+import type { TuningMode } from "./strings/tuning";
+import { Camera } from "./vision/camera";
+import { HandDetector } from "./vision/detector";
+import { HandTracker, PINCH_ENTER, PINCH_EXIT, type RawHand, type TrackedHand, type Vec2 } from "./vision/hands";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const video = $<HTMLVideoElement>("video");
+const canvas = $<HTMLCanvasElement>("canvas");
+const statusEl = $("status");
+const statusText = $("status-text");
+const hintEl = $("hint");
+const intro = $("intro");
+const introError = $("intro-error");
+const btnStart = $<HTMLButtonElement>("btn-start");
+const btnMouse = $<HTMLButtonElement>("btn-mouse");
+const btnUndo = $<HTMLButtonElement>("btn-undo");
+const btnClear = $<HTMLButtonElement>("btn-clear");
+const btnVideo = $<HTMLButtonElement>("btn-video");
+const btnCamera = $<HTMLButtonElement>("btn-camera");
+const volume = $<HTMLInputElement>("volume");
+const countEl = $("count");
+const debugEl = $("debug");
+const tuningButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tuning]"));
+
+const strings = new StringSet();
+const renderer = new Renderer(canvas);
+const audio = new AudioEngine();
+const camera = new Camera(video);
+const detector = new HandDetector();
+const tracker = new HandTracker();
+const controller = new InteractionController((p) => !!handTarget(p));
+
+let live: LiveString[] = strings.resolve(renderer.width, renderer.height);
+let hands: TrackedHand[] = [];
+let mouse: Vec2 | null = null;
+let running = false;
+let cameraOn = false;
+let detectFps = 0;
+let plucked = false;
+
+// El modelo (~8 MB + runtime WASM) se precarga mientras se lee la introducción.
+let detectorReady: Promise<void> = detector.load();
+detectorReady.catch(() => undefined);
+
+/* ───────────── Estado y pistas ───────────── */
+
+function setStatus(state: "off" | "search" | "live" | "error", text: string): void {
+  statusEl.dataset.state = state;
+  statusText.textContent = text;
+}
+
+let hintTimer = 0;
+function hint(text: string, ms = 0): void {
+  window.clearTimeout(hintTimer);
+  hintEl.textContent = text;
+  hintEl.classList.toggle("show", text.length > 0);
+  if (ms > 0) hintTimer = window.setTimeout(() => hintEl.classList.remove("show"), ms);
+}
+
+function refreshHint(): void {
+  if (!running) return;
+  if (strings.count === 0) {
+    hint(
+      cameraOn
+        ? "Pellizcá con las dos manos a la vez: cada una sostiene un extremo. Soltá para fijar la cuerda."
+        : "Arrastrá con el mouse para tender una cuerda.",
+    );
+  } else if (!plucked) {
+    hint(cameraOn ? "Pasá la punta del índice a través de la cuerda." : "Pasá el cursor a través de la cuerda.");
+  } else {
+    hint("");
+  }
+}
+
+function refreshStrings(): void {
+  live = strings.resolve(renderer.width, renderer.height);
+  countEl.textContent = `${strings.count}/${MAX_STRINGS}`;
+  btnUndo.disabled = strings.count === 0;
+  btnClear.disabled = strings.count === 0;
+  for (const b of tuningButtons) b.setAttribute("aria-checked", String(b.dataset.tuning === strings.tuning));
+}
+
+/* ───────────── Coordenadas ───────────── */
+
+/** Imagen normalizada → píxeles del escenario (object-fit: cover y espejo). */
+function toScreen(x: number, y: number): Vec2 {
+  const W = renderer.width;
+  const H = renderer.height;
+  const vw = video.videoWidth || 16;
+  const vh = video.videoHeight || 9;
+  const s = Math.max(W / vw, H / vh);
+  const dw = vw * s;
+  const dh = vh * s;
+  return { x: W - ((W - dw) / 2 + x * dw), y: (H - dh) / 2 + y * dh };
+}
+
+/* ───────────── Eventos de interacción ───────────── */
+
+function pan(x: number): number {
+  return Math.max(-0.8, Math.min(0.8, (x / renderer.width) * 2 - 1));
+}
+
+function handle(events: InteractionEvent[], now: number): void {
+  for (const e of events) {
+    switch (e.type) {
+      case "pluck": {
+        const s = live.find((l) => l.id === e.stringId);
+        if (!s) break;
+        audio.pluck(s.id, s.freq, e.amp, e.t, pan(e.at.x));
+        renderer.pluck(s.id, e.t, e.amp, e.at, now);
+        if (!plucked) {
+          plucked = true;
+          hint("Así suena. Tendé más cuerdas o probá con las dos manos.", 3500);
+        }
+        break;
+      }
+      case "commit": {
+        const s = strings.add(e.a, e.b, renderer.width, renderer.height);
+        if (!s) {
+          hint(`Máximo ${MAX_STRINGS} cuerdas. Deshacé alguna para tender otra.`, 3000);
+          break;
+        }
+        refreshStrings();
+        // Se escucha la nota de la cuerda recién tendida.
+        const created = live.find((l) => l.id === s.id);
+        if (created) {
+          audio.pluck(created.id, created.freq, 0.35, 0.3, pan((created.a.x + created.b.x) / 2));
+          renderer.pluck(created.id, 0.3, 0.35, { x: (created.a.x + created.b.x) / 2, y: (created.a.y + created.b.y) / 2 }, now);
+        }
+        refreshHint();
+        break;
+      }
+      case "ui-down":
+        handPress(e.pointerId, e.at, true);
+        break;
+      case "ui-move":
+        handPress(e.pointerId, e.at, false);
+        break;
+      case "ui-up":
+        handRelease(e.pointerId, e.at);
+        break;
+    }
+  }
+}
+
+/* ───────────── UI operable con la mano ───────────── */
+
+function handTarget(p: Vec2): HTMLElement | null {
+  const el = document.elementFromPoint(p.x, p.y);
+  return (el?.closest("[data-hand]") as HTMLElement | null) ?? null;
+}
+
+const pressed = new Map<string, HTMLElement>();
+
+function handPress(pointerId: string, at: Vec2, first: boolean): void {
+  const target = first ? handTarget(at) : pressed.get(pointerId);
+  if (!target) return;
+  const range = target instanceof HTMLInputElement ? target : target.querySelector<HTMLInputElement>("input[type=range]");
+  if (range) {
+    const r = range.getBoundingClientRect();
+    const k = Math.min(1, Math.max(0, (at.x - r.left) / r.width));
+    range.value = String(Number(range.min) + k * (Number(range.max) - Number(range.min)));
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  if (first) {
+    pressed.set(pointerId, target);
+    target.classList.add("hand-press");
+  }
+}
+
+function handRelease(pointerId: string, at: Vec2): void {
+  const target = pressed.get(pointerId);
+  pressed.delete(pointerId);
+  if (!target) return;
+  target.classList.remove("hand-press");
+  const isRange = target.querySelector("input[type=range]") || target instanceof HTMLInputElement;
+  if (!isRange && handTarget(at) === target) target.click();
+}
+
+let hovered: HTMLElement[] = [];
+function updateHandHover(): void {
+  const next: HTMLElement[] = [];
+  for (const h of hands) {
+    if (h.stale) continue;
+    const t = handTarget(h.pinching ? h.pinchPoint : h.tip);
+    if (t) next.push(t);
+  }
+  for (const el of hovered) if (!next.includes(el)) el.classList.remove("hand-hover");
+  for (const el of next) el.classList.add("hand-hover");
+  hovered = next;
+}
+
+function renderDebug(): void {
+  const lines = [
+    `detección  ${detectFps} fps · ${detector.delegate}`,
+    `pellizco   entra < ${PINCH_ENTER} · sale > ${PINCH_EXIT}`,
+    "",
+  ];
+  if (hands.length === 0) lines.push("sin manos");
+  for (const h of hands) {
+    const id = `hand-${h.id}`;
+    lines.push(
+      `mano ${h.id} ${h.handedness.padEnd(5)} ratio ${h.pinchRatio.toFixed(2)} ` +
+        `${h.pinching ? "PELLIZCO" : "abierta "} ${controller.debugMode(id)}${h.stale ? " (perdida)" : ""}`,
+    );
+  }
+  lines.push("", controller.debugPair());
+  debugEl.textContent = lines.join("\n");
+}
+
+/** Si una sola mano pellizca, recordar que la cuerda se arma con las dos. */
+let oneHandHint = false;
+function guideOneHand(): void {
+  const holding = hands.filter((h) => h.pinching && !h.stale && !pressed.has(`hand-${h.id}`)).length;
+  const show = holding === 1 && controller.drafts.length === 0;
+  if (show && !oneHandHint) hint("Ahora pellizcá con la otra mano: cada una sostiene un extremo.");
+  if (!show && oneHandHint) refreshHint();
+  oneHandHint = show;
+}
+
+/* ───────────── Bucles ───────────── */
+
+let frames = 0;
+let fpsT0 = performance.now();
+
+function onVideoFrame(now: number): void {
+  if (!cameraOn) return;
+  if (video.readyState >= 2) {
+    const result = detector.detect(video, now);
+    if (result) {
+      const raw: RawHand[] = result.landmarks.map((lm, i) => ({
+        landmarks: lm,
+        world: result.worldLandmarks?.[i],
+        handedness: result.handedness?.[i]?.[0]?.categoryName,
+      }));
+      hands = tracker.update(raw, now, toScreen);
+      const pointers: Pointer[] = hands.map((h) => ({
+        id: `hand-${h.id}`,
+        kind: "hand",
+        tip: h.tip,
+        pinch: h.pinchPoint,
+        pinching: h.pinching,
+        stale: h.stale,
+      }));
+      handle(controller.step("hand", pointers, live, now), now);
+      updateHandHover();
+      guideOneHand();
+      if (!debugEl.hidden) renderDebug();
+    }
+    frames++;
+    if (now - fpsT0 > 1000) {
+      detectFps = Math.round((frames * 1000) / (now - fpsT0));
+      frames = 0;
+      fpsT0 = now;
+      const live = hands.filter((h) => !h.stale).length;
+      setStatus(
+        live ? "live" : "search",
+        `${live ? `${live} ${live === 1 ? "mano" : "manos"}` : "Buscando manos"} · ${detectFps} fps · ${detector.delegate}`,
+      );
+    }
+  }
+  scheduleVideoFrame();
+}
+
+function scheduleVideoFrame(): void {
+  if ("requestVideoFrameCallback" in video) {
+    video.requestVideoFrameCallback((now) => onVideoFrame(now));
+  } else {
+    requestAnimationFrame((now) => onVideoFrame(now));
+  }
+}
+
+function render(now: number): void {
+  renderer.draw(
+    {
+      strings: live,
+      hands,
+      drafts: controller.drafts,
+      previewNote: (length) => strings.previewNote(length, renderer.width, renderer.height),
+      mouse,
+    },
+    now,
+  );
+  requestAnimationFrame(render);
+}
+
+/* ───────────── Arranque ───────────── */
+
+function friendlyError(err: unknown): string {
+  const name = (err as { name?: string })?.name ?? "";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return "El navegador no tiene permiso para usar la cámara. Habilitalo desde el ícono de la barra de direcciones (en macOS, también en Ajustes del Sistema › Privacidad y seguridad › Cámara) y volvé a intentar.";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "No se encontró ninguna cámara.";
+  if (name === "NotReadableError") return "Otra aplicación está usando la cámara. Cerrala y volvé a intentar.";
+  return "No se pudo iniciar la cámara o el modelo de manos. Revisá la conexión y volvé a intentar.";
+}
+
+function enterStage(): void {
+  running = true;
+  intro.classList.add("gone");
+  refreshStrings();
+  refreshHint();
+}
+
+async function startWithCamera(): Promise<void> {
+  btnStart.disabled = true;
+  btnStart.textContent = "Preparando…";
+  introError.hidden = true;
+  try {
+    setStatus("search", "Cargando sonido");
+    await audio.start();
+    audio.setVolume(Number(volume.value));
+    setStatus("search", "Abriendo cámara");
+    const cam = await camera.open();
+    btnCamera.title = cam.label;
+    setStatus("search", "Cargando modelo de manos");
+    try {
+      await detectorReady;
+    } catch {
+      detectorReady = detector.load();
+      await detectorReady;
+    }
+    cameraOn = true;
+    setStatus("search", `Buscando manos · ${detector.delegate}`);
+    enterStage();
+    scheduleVideoFrame();
+  } catch (err) {
+    console.error(err);
+    camera.stop();
+    introError.textContent = friendlyError(err);
+    introError.hidden = false;
+    setStatus("error", "Sin cámara");
+    btnStart.disabled = false;
+    btnStart.textContent = "Reintentar";
+  }
+}
+
+async function startWithMouse(): Promise<void> {
+  await audio.start();
+  audio.setVolume(Number(volume.value));
+  setStatus("off", "Modo mouse");
+  video.classList.add("hidden");
+  btnVideo.classList.remove("on");
+  enterStage();
+}
+
+btnStart.addEventListener("click", () => void startWithCamera());
+btnMouse.addEventListener("click", () => void startWithMouse());
+
+/* ───────────── Controles ───────────── */
+
+function undo(): void {
+  const s = strings.pop();
+  if (!s) return;
+  audio.send({ type: "remove", id: s.id });
+  controller.forget(s.id);
+  renderer.forget(s.id);
+  refreshStrings();
+  refreshHint();
+}
+
+function clearAll(): void {
+  for (const s of strings.stored) {
+    controller.forget(s.id);
+    renderer.forget(s.id);
+  }
+  strings.clear();
+  audio.send({ type: "clear" });
+  refreshStrings();
+  refreshHint();
+}
+
+btnUndo.addEventListener("click", undo);
+btnClear.addEventListener("click", clearAll);
+volume.addEventListener("input", () => audio.setVolume(Number(volume.value)));
+btnVideo.classList.add("on");
+btnVideo.addEventListener("click", () => {
+  const hidden = video.classList.toggle("hidden");
+  btnVideo.classList.toggle("on", !hidden);
+});
+btnCamera.addEventListener("click", async () => {
+  if (!cameraOn) return;
+  try {
+    const cam = await camera.next();
+    if (cam) hint(cam.label, 1800);
+  } catch (err) {
+    hint(friendlyError(err), 4000);
+  }
+});
+for (const b of tuningButtons) {
+  b.addEventListener("click", () => {
+    strings.tuning = b.dataset.tuning as TuningMode;
+    strings.save();
+    refreshStrings();
+    hint(
+      strings.tuning === "guitar"
+        ? "Afinación de guitarra: Mi La Re Sol Si Mi, en el orden en que se tienden."
+        : "Por largo: cuanto más corta la cuerda, más aguda (escala pentatónica).",
+      3000,
+    );
+  });
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!running) return;
+  const key = e.key.toLowerCase();
+  if ((key === "z" && !e.shiftKey) || key === "backspace") {
+    e.preventDefault();
+    undo();
+  } else if (key === "v") {
+    btnVideo.click();
+  } else if (key === "d") {
+    debugEl.hidden = !debugEl.hidden;
+    if (!debugEl.hidden) renderDebug();
+  }
+});
+
+/* ───────────── Mouse / trackpad ───────────── */
+
+function mouseStep(e: PointerEvent | null): void {
+  if (!running) return;
+  const now = e ? e.timeStamp : performance.now();
+  if (!e) {
+    mouse = null;
+    handle(controller.step("mouse", [], live, now), now);
+    return;
+  }
+  const r = canvas.getBoundingClientRect();
+  mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+  const pointer: Pointer = {
+    id: "mouse",
+    kind: "mouse",
+    tip: mouse,
+    pinch: mouse,
+    pinching: (e.buttons & 1) === 1,
+  };
+  handle(controller.step("mouse", [pointer], live, now), now);
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  mouseStep(e);
+});
+canvas.addEventListener("pointermove", (e) => {
+  // Eventos fusionados: no perder cruces rápidos.
+  const list = e.getCoalescedEvents?.() ?? [e];
+  for (const ev of list.length ? list : [e]) mouseStep(ev);
+});
+canvas.addEventListener("pointerup", (e) => mouseStep(e));
+canvas.addEventListener("pointerleave", () => mouseStep(null));
+canvas.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const p = { x: e.offsetX, y: e.offsetY };
+  const hit = live.find((s) => segmentDistance(p, s.a, s.b) < 14);
+  if (hit) {
+    strings.remove(hit.id);
+    audio.send({ type: "remove", id: hit.id });
+    controller.forget(hit.id);
+    renderer.forget(hit.id);
+    refreshStrings();
+    refreshHint();
+  }
+});
+
+window.addEventListener("resize", () => {
+  renderer.resize();
+  refreshStrings();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && running) void audio.ctx.resume();
+});
+
+refreshStrings();
+requestAnimationFrame(render);

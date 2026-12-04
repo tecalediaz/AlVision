@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+_backup/
+# Assets copiados/descargados por scripts/fetch-assets.mjs
+public/mediapipe/
+public/models/
+
+# Locales del editor/herramientas
+.claude/
+.impeccable/hook.cache.json

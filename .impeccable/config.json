@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-01T13:23:55.563Z",
+        "reason": "Claude triage: .seg is a 2px-padded track around segmented buttons that carry their own 14px horizontal padding; no text sits flush against the track edge"
+      }
+    ]
+  }
+}
