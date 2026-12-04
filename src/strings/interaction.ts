@@ -258,10 +258,10 @@ export class InteractionController {
       if (side === prev) continue;
       st.sides.set(s.id, side);
 
-      // Cruzó la recta: ¿fue dentro del tramo de la cuerda?
+      // Cruzó la recta: ¿fue dentro del tramo de la cuerda? Se usa el punto exacto
+      // donde el trayecto entre cuadros corta la recta, no el punto medio.
       const from = st.lastTip ?? p.tip;
-      const mid = { x: (from.x + p.tip.x) / 2, y: (from.y + p.tip.y) / 2 };
-      const u = project(mid, s.a, s.b);
+      const u = project(lineCrossing(from, p.tip, s.a, s.b), s.a, s.b);
       if (u < -0.02 || u > 1.02) continue;
       const last = st.lastPluck.get(s.id) ?? -Infinity;
       if (nowMs - last < COOLDOWN_MS) continue;
@@ -283,6 +283,15 @@ export class InteractionController {
       });
     }
   }
+}
+
+/** Punto donde el trayecto from→to corta la recta de la cuerda (o `to` si no la corta). */
+export function lineCrossing(from: Vec2, to: Vec2, a: Vec2, b: Vec2): Vec2 {
+  const d0 = signedDistance(from, a, b);
+  const d1 = signedDistance(to, a, b);
+  if (d0 === d1 || Math.sign(d0) === Math.sign(d1)) return to;
+  const k = d0 / (d0 - d1);
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
 }
 
 /** Alinea un punto con los extremos de las cuerdas existentes (eje por eje). */

@@ -57,10 +57,26 @@ export const HAND_CONNECTIONS: [number, number][] = [
 
 export const PINCH_ENTER = 0.35;
 export const PINCH_EXIT = 0.5;
+/** Por debajo de esto el pellizco es inequívoco y entra sin esperar un segundo cuadro. */
+const PINCH_FAST = 0.25;
+/** Los dedos empiezan a separarse: el punto de pellizco se congela hasta confirmar. */
+const PINCH_LOOSEN = PINCH_ENTER + 0.04;
+const LOOSEN_RISE = 0.12;
 const ENTER_FRAMES = 2;
 const EXIT_FRAMES = 3;
 const GRACE_MS = 220;
 const MATCH_RADIUS = 0.22;
+/** Costo extra (en unidades de imagen) por emparejar manos con lateralidad distinta. */
+const HANDEDNESS_PENALTY = 0.08;
+
+/*
+ * Filtros One Euro con la velocidad medida en palmas por segundo. Ajustados con
+ * temblor sintético de 2 px a 30 cuadros/s (ver tests/hands.test.ts): la punta
+ * prioriza poco retardo para tocar; el pellizco prioriza quietud para fijar extremos.
+ */
+const TIP_FILTER = [0.5, 8, 4] as const;
+const PINCH_FILTER = [0.5, 2, 8] as const;
+const POINT_FILTER = [1, 4, 8] as const;
 
 function dist3(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -78,18 +94,24 @@ export function pinchRatio(hand: RawHand): number {
 export class PinchState {
   pinching = false;
   ratio = 1;
+  private started = false;
   private streak = 0;
+  /** Relación mínima alcanzada durante el pellizco actual. */
+  private minRatio = 1;
 
   update(raw: number): boolean {
-    this.ratio = this.ratio === 1 ? raw : this.ratio * 0.25 + raw * 0.75;
+    this.ratio = this.started ? this.ratio * 0.25 + raw * 0.75 : raw;
+    this.started = true;
     const r = this.ratio;
     if (!this.pinching) {
       this.streak = r < PINCH_ENTER ? this.streak + 1 : 0;
-      if (this.streak >= ENTER_FRAMES) {
+      if (this.streak >= ENTER_FRAMES || r < PINCH_FAST) {
         this.pinching = true;
         this.streak = 0;
+        this.minRatio = r;
       }
     } else {
+      this.minRatio = Math.min(this.minRatio, r);
       this.streak = r > PINCH_EXIT ? this.streak + 1 : 0;
       if (this.streak >= EXIT_FRAMES) {
         this.pinching = false;
@@ -97,6 +119,11 @@ export class PinchState {
       }
     }
     return this.pinching;
+  }
+
+  /** Pellizco todavía activo pero los dedos se están abriendo (probable suelta). */
+  get loosening(): boolean {
+    return this.pinching && (this.ratio > PINCH_LOOSEN || this.ratio > this.minRatio + LOOSEN_RISE);
   }
 
   get amount(): number {
@@ -113,6 +140,10 @@ interface Slot {
   tipFilter: OneEuro2;
   pinchFilter: OneEuro2;
   pinch: PinchState;
+  /** Tamaño de la mano en píxeles de pantalla, suavizado (escala de los filtros). */
+  scale: number;
+  /** Punto de pellizco fijado mientras los dedos se abren, para que el extremo no salte al soltar. */
+  heldPinch: Vec2 | null;
   state: TrackedHand | null;
 }
 
@@ -135,7 +166,10 @@ export class HandTracker {
     this.slots.forEach((slot, s) =>
       centers.forEach((c, r) => {
         const d = Math.hypot(slot.center.x - c.x, slot.center.y - c.y);
-        if (d < MATCH_RADIUS) pairs.push({ s, r, d });
+        if (d >= MATCH_RADIUS) return;
+        const hd = raw[r].handedness;
+        const mismatch = !!hd && !!slot.handedness && hd !== slot.handedness;
+        pairs.push({ s, r, d: d + (mismatch ? HANDEDNESS_PENALTY : 0) });
       }),
     );
     pairs.sort((a, b) => a.d - b.d);
@@ -161,21 +195,25 @@ export class HandTracker {
       slot.lastSeen = nowMs;
       slot.center = centers[r];
       slot.handedness = hand.handedness ?? slot.handedness;
-      const points = hand.landmarks.map((p, i) => {
-        const s = toScreen(p.x, p.y);
-        return slot.pointFilters[i].filter(s.x, s.y, t);
-      });
-      const tipRaw = toScreen(hand.landmarks[LM.INDEX_TIP].x, hand.landmarks[LM.INDEX_TIP].y);
-      const th = hand.landmarks[LM.THUMB_TIP];
-      const ix = hand.landmarks[LM.INDEX_TIP];
-      const pinchRaw = toScreen((th.x + ix.x) / 2, (th.y + ix.y) / 2);
+      const screen = hand.landmarks.map((p) => toScreen(p.x, p.y));
+      const size = handSize(screen);
+      slot.scale = slot.scale > 0 ? slot.scale * 0.8 + size * 0.2 : size;
+      const k = slot.scale;
+      const points = screen.map((p, i) => slot.pointFilters[i].filter(p.x, p.y, t, k));
+      const tipRaw = screen[LM.INDEX_TIP];
+      const th = screen[LM.THUMB_TIP];
+      const pinchRaw = { x: (th.x + tipRaw.x) / 2, y: (th.y + tipRaw.y) / 2 };
       const pinching = slot.pinch.update(pinchRatio(hand));
+      const pinchSmooth = slot.pinchFilter.filter(pinchRaw.x, pinchRaw.y, t, k);
+      // Mientras el pellizco se afloja, el extremo queda donde estaba firme.
+      if (!pinching) slot.heldPinch = null;
+      else if (!slot.pinch.loosening || !slot.heldPinch) slot.heldPinch = pinchSmooth;
       slot.state = {
         id: slot.id,
         handedness: slot.handedness,
         points,
-        tip: slot.tipFilter.filter(tipRaw.x, tipRaw.y, t),
-        pinchPoint: slot.pinchFilter.filter(pinchRaw.x, pinchRaw.y, t),
+        tip: slot.tipFilter.filter(tipRaw.x, tipRaw.y, t, k),
+        pinchPoint: slot.heldPinch ?? pinchSmooth,
         pinching,
         pinchAmount: slot.pinch.amount,
         pinchRatio: slot.pinch.ratio,
@@ -199,13 +237,25 @@ export class HandTracker {
       handedness: "",
       center: { x: 0, y: 0 },
       lastSeen: 0,
-      pointFilters: Array.from({ length: 21 }, () => new OneEuro2(1.2, 8)),
-      tipFilter: new OneEuro2(3, 25),
-      pinchFilter: new OneEuro2(0.9, 6),
+      pointFilters: Array.from({ length: 21 }, () => new OneEuro2(...POINT_FILTER)),
+      tipFilter: new OneEuro2(...TIP_FILTER),
+      pinchFilter: new OneEuro2(...PINCH_FILTER),
       pinch: new PinchState(),
+      scale: 0,
+      heldPinch: null,
       state: null,
     };
   }
+}
+
+/**
+ * Tamaño de la mano en pantalla: el mayor entre el largo de la palma y su ancho
+ * corregido, para que no se achique cuando la mano se inclina respecto de la cámara.
+ */
+export function handSize(p: Vec2[]): number {
+  const length = Math.hypot(p[LM.WRIST].x - p[LM.MIDDLE_MCP].x, p[LM.WRIST].y - p[LM.MIDDLE_MCP].y);
+  const width = Math.hypot(p[LM.INDEX_MCP].x - p[LM.PINKY_MCP].x, p[LM.INDEX_MCP].y - p[LM.PINKY_MCP].y);
+  return Math.max(40, length, width * 1.25);
 }
 
 function center(h: RawHand): Vec2 {

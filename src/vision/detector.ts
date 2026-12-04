@@ -15,11 +15,12 @@ export class HandDetector {
         baseOptions: { modelAssetPath: `${base}models/hand_landmarker.task`, delegate },
         runningMode: "VIDEO",
         numHands: 2,
-        // Umbrales más bajos que los de fábrica: el seguimiento entre cuadros
-        // es lo que da estabilidad; la detección de palma sólo arranca la pista.
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.45,
-        minTrackingConfidence: 0.4,
+        // Con confianza baja el modelo sigue entregando puntos aunque ya no
+        // describan la mano (temblor, dedos cruzados). Mejor volver a detectar
+        // la palma; los huecos breves los cubre la gracia del seguimiento.
+        minHandDetectionConfidence: 0.6,
+        minHandPresenceConfidence: 0.55,
+        minTrackingConfidence: 0.5,
       });
     try {
       this.landmarker = await make("GPU");
