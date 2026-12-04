@@ -17,7 +17,7 @@ colors:
   dot-off: "#4a4f58"
   disabled: "#5c616b"
   track: "#353943"
-  camera-shade: "rgba(8, 12, 22, 0.35)"
+  camera-shade: "rgba(8, 9, 11, 0.3)"
   shadow: "rgba(0, 0, 0, 0.4)"
   text-shadow: "rgba(0, 0, 0, 0.8)"
 typography:
@@ -73,7 +73,7 @@ rounded:
 
 ## Overview
 
-Minimalista. La cámara a pantalla completa, en gris oscuro frío, es el fondo; las cuerdas dibujadas son el contenido. La interfaz se reduce a la marca y un estado arriba, una sola barra de controles abajo y una pista de texto. Nada de paneles, tarjetas ni decoración. Solo escritorio: en móvil se muestra únicamente el aviso «Solo para computadoras».
+Minimalista. La cámara a pantalla completa, en color y oscurecida para que se lean las cuerdas, es el fondo; las cuerdas dibujadas son el contenido. La interfaz se reduce a la marca y un estado arriba, una sola barra de controles abajo y una pista de texto. Nada de paneles, tarjetas ni decoración. Solo escritorio: en móvil se muestra únicamente el aviso «Solo para computadoras».
 
 ## Colors
 

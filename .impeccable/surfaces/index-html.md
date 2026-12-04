@@ -15,7 +15,7 @@ Audience/job: general public trying a demo at a desktop camera; must draw a firs
 
 THESIS: Minimal instrument: the live camera and the strings are the whole interface; chrome shrinks to a wordmark, a status line, one thin control bar and a hint. Refuses cards, panels, glass and decorative motion.
 
-OWN-WORLD: Near-black ground (#08090B), desaturated cold camera, white ink (#EEF0F3) with grey secondary (#A2A8B2), a single blue accent (#3D6BFF) for the active/primary state and sounding strings, red (#FF6B6B) only for errors and clear. Schibsted Grotesk throughout. No yellow.
+OWN-WORLD: Near-black ground (#08090B), darkened full-colour camera, white ink (#EEF0F3) with grey secondary (#A2A8B2), a single blue accent (#3D6BFF) for the active/primary state and sounding strings, red (#FF6B6B) only for errors and clear. Schibsted Grotesk throughout. No yellow.
 
 STORY: The visitor reads three numbered steps, starts the camera, pinches with both hands to stretch a string, crosses it with a fingertip and hears it while the wire lights blue.
 
