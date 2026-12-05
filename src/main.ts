@@ -1,9 +1,10 @@
 import { AudioEngine } from "./audio/engine";
 import { Renderer } from "./render/renderer";
-import { segmentDistance } from "./strings/geometry";
+import { dist, segmentDistance } from "./strings/geometry";
 import { InteractionController, type InteractionEvent, type Pointer } from "./strings/interaction";
 import { MAX_STRINGS, StringSet, type LiveString } from "./strings/model";
 import type { TuningMode } from "./strings/tuning";
+import { fmtHz, fmtPoint, handSide, modeLabel, renderReadout, type ReadoutGroup } from "./ui/readout";
 import { Camera } from "./vision/camera";
 import { HandDetector } from "./vision/detector";
 import { HandTracker, PINCH_ENTER, PINCH_EXIT, type RawHand, type TrackedHand, type Vec2 } from "./vision/hands";
@@ -25,7 +26,7 @@ const btnVideo = $<HTMLButtonElement>("btn-video");
 const btnCamera = $<HTMLButtonElement>("btn-camera");
 const volume = $<HTMLInputElement>("volume");
 const countEl = $("count");
-const debugEl = $("debug");
+const readoutEl = $("readout");
 const tuningButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tuning]"));
 
 const strings = new StringSet();
@@ -43,6 +44,12 @@ let running = false;
 let cameraOn = false;
 let detectFps = 0;
 let plucked = false;
+/** Tiempo de inferencia del modelo por cuadro (ms, suavizado). */
+let inferMs = 0;
+let plucks = 0;
+let lastPluck: { note: string; freq: number; amp: number } | null = null;
+/** Última vez que sonó cada cuerda, para encenderla en el panel. */
+const soundedAt = new Map<string, number>();
 
 /** En móviles la app no corre: sólo se muestra el aviso de escritorio. */
 const MOBILE = matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)").matches;
@@ -114,6 +121,9 @@ function handle(events: InteractionEvent[], now: number): void {
         if (!s) break;
         audio.pluck(s.id, s.freq, e.amp, e.t, pan(e.at.x));
         renderer.pluck(s.id, e.t, e.amp, e.at, now);
+        plucks++;
+        lastPluck = { note: s.note, freq: s.freq, amp: e.amp };
+        soundedAt.set(s.id, performance.now());
         if (!plucked) {
           plucked = true;
           hint("Así suena · tendé otra", 3500);
@@ -196,23 +206,114 @@ function updateHandHover(): void {
   hovered = next;
 }
 
-function renderDebug(): void {
-  const lines = [
-    `cámara     ${video.videoWidth}×${video.videoHeight}`,
-    `detección  ${detectFps} fps · ${detector.delegate}`,
-    `pellizco   entra < ${PINCH_ENTER} · sale > ${PINCH_EXIT}`,
-    "",
-  ];
-  if (hands.length === 0) lines.push("sin manos");
-  for (const h of hands) {
-    const id = `hand-${h.id}`;
-    lines.push(
-      `mano ${h.id} ${h.handedness.padEnd(5)} ratio ${h.pinchRatio.toFixed(2)} ` +
-        `${h.pinching ? "PELLIZCO" : "abierta "} ${controller.debugMode(id)}${h.stale ? " (perdida)" : ""}`,
-    );
+/* ───────────── Panel de datos ───────────── */
+
+const TUNING_LABEL: Record<TuningMode, string> = { guitar: "guitarra", length: "por largo" };
+
+function collectReadout(): ReadoutGroup[] {
+  const groups: ReadoutGroup[] = [];
+  const t = performance.now();
+
+  if (cameraOn) {
+    const settings = camera.stream?.getVideoTracks()[0]?.getSettings();
+    const fps = settings?.frameRate ? ` · ${Math.round(settings.frameRate)} fps` : "";
+    groups.push({
+      title: "Cámara",
+      rows: [
+        { label: "Dispositivo", value: camera.current?.label || "—" },
+        { label: "Señal", value: `${video.videoWidth}×${video.videoHeight}${fps}` },
+      ],
+    });
+    groups.push({
+      title: "Detección",
+      aside: detector.delegate,
+      rows: [
+        { label: "Modelo", value: `${detectFps} fps` },
+        { label: "Inferencia", value: `${inferMs.toFixed(1)} ms` },
+        { label: "Pellizco", value: `< ${PINCH_ENTER.toFixed(2)} · suelta > ${PINCH_EXIT.toFixed(2)}` },
+      ],
+    });
+    // Una columna por mano, ordenadas como se ven en pantalla.
+    const shown = [...hands].sort((a, b) => a.tip.x - b.tip.x);
+    const seen = hands.filter((h) => !h.stale).length;
+    groups.push({
+      title: "Manos",
+      aside: `${seen} de 2`,
+      asideTone: seen ? undefined : "muted",
+      rows: shown.length ? [] : [{ label: "Señal", value: "sin manos", tone: "muted" }],
+      table: {
+        columns: shown.map((h) => ({ value: handSide(h.handedness) })),
+        rows: [
+          {
+            label: "Estado",
+            cells: shown.map((h) =>
+              h.stale
+                ? { value: "perdida", tone: "muted" as const }
+                : h.pinching
+                  ? { value: "pellizco", tone: "active" as const }
+                  : { value: "abierta" },
+            ),
+          },
+          { label: "Índice", cells: shown.map((h) => ({ value: fmtPoint(h.tip.x, h.tip.y) })) },
+          { label: "Relación", cells: shown.map((h) => ({ value: h.pinchRatio.toFixed(2) })) },
+          { label: "Cierre", cells: shown.map((h) => ({ value: `${Math.round(h.pinchAmount * 100)} %` })) },
+          { label: "Acción", cells: shown.map((h) => ({ value: modeLabel(controller.debugMode(`hand-${h.id}`)) })) },
+        ],
+      },
+    });
+  } else {
+    groups.push({
+      title: "Entrada",
+      aside: "mouse",
+      rows: [
+        { label: "Cursor", value: mouse ? `${fmtPoint(mouse.x, mouse.y)} px` : "fuera", tone: mouse ? undefined : "muted" },
+        { label: "Acción", value: modeLabel(controller.debugMode("mouse")) },
+      ],
+    });
   }
-  lines.push("", controller.debugPair());
-  debugEl.textContent = lines.join("\n");
+
+  const draft = controller.drafts[0];
+  const length = draft ? dist(draft.a, draft.b) : 0;
+  groups.push({
+    title: "Cuerdas",
+    aside: `${strings.count}/${MAX_STRINGS} · ${TUNING_LABEL[strings.tuning]}`,
+    rows: [
+      ...(draft
+        ? [{
+            label: "Tendiendo",
+            value: `${Math.round(length)} px · ${strings.previewNote(length, renderer.width, renderer.height)}`,
+            tone: "active" as const,
+          }]
+        : []),
+      {
+        label: "Último toque",
+        value: lastPluck ? `${lastPluck.note} ${fmtHz(lastPluck.freq)} Hz · ${Math.round(lastPluck.amp * 100)} %` : "—",
+        tone: lastPluck ? undefined : "muted",
+      },
+      { label: "Toques", value: String(plucks) },
+    ],
+    notes: live.map((s) => ({ note: s.note, freq: s.freq, sounding: t - (soundedAt.get(s.id) ?? -1e9) < 700 })),
+  });
+
+  groups.push({
+    title: "Audio",
+    aside: audio.ctx.state === "running" ? "activo" : "en pausa",
+    asideTone: audio.ctx.state === "running" ? undefined : "muted",
+    rows: [
+      { label: "Salida", value: `${(audio.ctx.sampleRate / 1000).toFixed(1)} kHz · ${audio.latencyMs} ms` },
+      { label: "Volumen", value: `${Math.round(Number(volume.value) * 100)} %` },
+    ],
+  });
+  return groups;
+}
+
+let readoutAt = 0;
+function updateReadout(now: number, force = false): void {
+  if (!running || readoutEl.hidden) return;
+  // 10 lecturas por segundo: legible, sin parpadeo de cifras.
+  if (!force && now - readoutAt < 100) return;
+  readoutAt = now;
+  renderReadout(readoutEl, collectReadout());
 }
 
 /** Si una sola mano pellizca, recordar que la cuerda se arma con las dos. */
@@ -233,7 +334,10 @@ let fpsT0 = performance.now();
 function onVideoFrame(now: number): void {
   if (!cameraOn) return;
   if (video.readyState >= 2) {
+    const t0 = performance.now();
     const result = detector.detect(video, now);
+    const took = performance.now() - t0;
+    inferMs = inferMs ? inferMs * 0.9 + took * 0.1 : took;
     if (result) {
       const raw: RawHand[] = result.landmarks.map((lm, i) => ({
         landmarks: lm,
@@ -252,7 +356,6 @@ function onVideoFrame(now: number): void {
       handle(controller.step("hand", pointers, live, now), now);
       updateHandHover();
       guideOneHand();
-      if (!debugEl.hidden) renderDebug();
     }
     frames++;
     if (now - fpsT0 > 1000) {
@@ -288,6 +391,7 @@ function render(now: number): void {
     },
     now,
   );
+  updateReadout(now);
   requestAnimationFrame(render);
 }
 
@@ -307,6 +411,7 @@ function enterStage(): void {
   intro.classList.add("gone");
   for (const el of document.querySelectorAll(".top, .bar")) el.removeAttribute("inert");
   btnStart.blur();
+  readoutEl.hidden = false;
   refreshStrings();
   refreshHint();
 }
@@ -420,8 +525,8 @@ window.addEventListener("keydown", (e) => {
   } else if (key === "v") {
     btnVideo.click();
   } else if (key === "d") {
-    debugEl.hidden = !debugEl.hidden;
-    if (!debugEl.hidden) renderDebug();
+    readoutEl.hidden = !readoutEl.hidden;
+    updateReadout(performance.now(), true);
   }
 });
 

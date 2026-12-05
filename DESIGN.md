@@ -23,10 +23,10 @@ colors:
 typography:
   display:
     fontFamily: "Schibsted Grotesk, Helvetica Neue, sans-serif"
-    fontSize: "clamp(48px, 6.4vw, 88px)"
+    fontSize: "clamp(40px, 4.4vw, 60px)"
     fontWeight: 600
-    lineHeight: 1.02
-    letterSpacing: "-0.035em"
+    lineHeight: 1.05
+    letterSpacing: "-0.03em"
   body:
     fontFamily: "Schibsted Grotesk, Helvetica Neue, sans-serif"
     fontSize: "17px"
@@ -46,8 +46,8 @@ typography:
     fontFamily: "Schibsted Grotesk, Helvetica Neue, sans-serif"
     fontSize: "clamp(36px, 11vw, 48px)"
     fontWeight: 600
-    lineHeight: 1.02
-    letterSpacing: "-0.035em"
+    lineHeight: 1.05
+    letterSpacing: "-0.03em"
   control:
     fontFamily: "Schibsted Grotesk, Helvetica Neue, sans-serif"
     fontSize: "14px"
@@ -73,7 +73,7 @@ rounded:
 
 ## Overview
 
-Minimalista. La cámara a pantalla completa, en color y apenas oscurecida, es el fondo; las cuerdas dibujadas son el contenido. La interfaz se reduce a la marca y un estado arriba, una sola barra de controles abajo y una pista de texto. Nada de paneles, tarjetas ni decoración. Solo escritorio: en móvil se muestra únicamente el aviso «Solo para computadoras».
+Minimalista. La cámara a pantalla completa, en color y apenas oscurecida, es el fondo; las cuerdas dibujadas son el contenido. La interfaz se reduce a la marca y un estado arriba, una columna de datos a la derecha, una sola barra de controles abajo y una pista de texto. Tono de instrumento de laboratorio: se muestra lo que el sistema mide, sin tarjetas ni decoración. Solo escritorio: en móvil se muestra únicamente el aviso «Solo para computadoras».
 
 ## Colors
 
@@ -84,24 +84,26 @@ Minimalista. La cámara a pantalla completa, en color y apenas oscurecida, es el
 
 ## Typography
 
-Una sola familia, Schibsted Grotesk (autoalojada en `public/fonts`), con cifras tabulares. Titular grande y apretado solo en la intro; todo lo demás en 13–17 px. El monoespaciado queda únicamente para el panel de diagnóstico (tecla D).
+Una sola familia, Schibsted Grotesk (autoalojada en `public/fonts`), con cifras tabulares. Titular grande y apretado solo en la intro; todo lo demás en 13–17 px. El monoespaciado queda únicamente para los valores medidos del panel de datos.
 
 ## Layout
 
-- Arriba: la marca (isotipo + «AlVision») a la izquierda, estado (punto + texto) a la derecha, 22 × 28 px de margen.
+- Arriba: «AlVision» a la izquierda, estado (punto + texto) a la derecha, 22 × 28 px de margen.
 - Abajo: una barra centrada, 24 px del borde: afinación · volumen · cámara/video · deshacer/limpiar · contador. Separadores de 1 px.
+- Derecha: panel de datos de 280 px bajo el estado (64 px del borde superior, 28 px del lateral), alto máximo hasta la barra.
 - Pista centrada a 92 px del borde inferior, texto con sombra para leerse sobre el video.
-- Intro: texto alineado a la izquierda sobre la cámara oscurecida, sin tarjeta: titular, tres pasos numerados en azul, botón principal y un enlace secundario.
+- Intro: tono de herramienta de laboratorio, no de juego. Alineada a la izquierda sobre la cámara oscurecida, sin tarjeta: solo el titular, el botón principal y un enlace secundario. Las instrucciones las da la pista dentro del escenario.
 
 ## Elevation & Depth
 
-Una sola sombra: la de la barra (`0 8px 24px rgba(0,0,0,.4)`). Sin blur de fondo ni vidrio.
+Una sola sombra, la de las superficies flotantes (barra y panel de datos): `0 8px 24px rgba(0,0,0,.4)`. Sin blur de fondo ni vidrio.
 
 ## Components
 
-- **Marca:** isotipo «V pulsada» + logotipo «AlVision». El isotipo es una cuerda pulsada que forma una V: dos puntos (las manos) en `#eef0f3`, la cuerda en reposo como línea fina al 35 % y la V en azul `#2f5ff0`. Se define una sola vez como `<symbol id="isotipo">` en `index.html` (20 px en la cabecera) y como `public/favicon.svg`, que se adapta al tema claro u oscuro de la pestaña. El logotipo es texto vivo: Schibsted Grotesk 600, 16 px, interletrado −0.03em.
+- **Marca:** solo el logotipo «AlVision», texto vivo en Schibsted Grotesk 600, 16 px, interletrado −0.03em. Sin isotipo en ninguna parte: el favicon es la «A» del logotipo en trazos (tinta oscura o clara según el tema del sistema).
 - **Botón de barra:** 38 px de alto, texto secundario, hover con fondo blanco al 6 %, activo con fondo azul al 20 %. Los controles se pueden pulsar con un pellizco: el hover de mano dibuja un contorno azul de 2 px.
 - **Botón principal:** azul sólido, 50 px, radio 8 px.
+- **Panel de datos:** misma superficie que la barra (`#0f1115`, borde de 1 px, radio 10 px). Grupos Cámara · Detección · Manos · Cuerdas · Audio (en modo mouse, Entrada en lugar de cámara y manos), separados por líneas de 1 px. Título en Schibsted 600 13 px con un dato breve a la derecha; etiquetas en gris 13 px; valores en monoespaciado 12 px con cifras tabulares. Las manos van en una tabla con una columna por mano. Las notas tendidas, en una grilla de 3 columnas que se tiñe de azul al sonar. Azul solo para lo que ocurre ahora (pellizco, cuerda tendiéndose, nota sonando). Se actualiza 10 veces por segundo, no recibe clics y se oculta con la tecla D.
 - **Volumen:** línea de 2 px con relleno azul y tirador blanco de 12 px.
 - **Cuerdas (canvas):** alambre de acero `#c4c9d0` que se tiñe de azul al sonar; notas en Schibsted Grotesk 600 12 px.
 
@@ -109,6 +111,6 @@ Una sola sombra: la de la barra (`0 8px 24px rgba(0,0,0,.4)`). Sin blur de fondo
 
 - Do: dejar que la cámara y las cuerdas ocupen la pantalla.
 - Do: usar el azul solo para lo activo o lo principal.
-- Don't: tarjetas, paneles flotantes, vidrio, degradados o adornos.
+- Don't: tarjetas, vidrio, degradados o adornos; el único panel flotante es el de datos.
 - Don't: amarillo o ámbar.
 - Don't: movimiento decorativo; solo el fundido de la pista.

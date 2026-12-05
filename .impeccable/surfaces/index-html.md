@@ -19,7 +19,7 @@ OWN-WORLD: Near-black ground (#08090B), darkened full-colour camera, white ink (
 
 STORY: The visitor reads three numbered steps, starts the camera, pinches with both hands to stretch a string, crosses it with a fingertip and hears it while the wire lights blue.
 
-FIRST VIEWPORT: Intro: left-aligned headline "Tendé cuerdas en el aire.", three steps, blue primary button "Activar cámara y sonido" and a text link "Probar con el mouse", over the darkened camera. Stage: wordmark top-left, status top-right, centred control bar at the bottom.
+FIRST VIEWPORT: Intro: left-aligned headline "Tendé cuerdas en el aire.", blue primary button "Activar cámara y sonido" and a text link "Probar con el mouse", over the darkened camera. Stage: wordmark top-left, status top-right, live data readout (camera, detection, hands, strings, audio) on the right, centred control bar at the bottom.
 
 FORM: user-directed replacement of the split-flap board ("mucho más simple y minimalista"). Code-led, no rasters.
 

@@ -214,13 +214,7 @@ export class InteractionController {
     pair.draft = pairDraft(pair.ids[0], pair.ids[1], pair.ends[0], pair.ends[1], strings);
   }
 
-  /** Estado legible para el panel de diagnóstico. */
-  debugPair(): string {
-    if (!this.pair) return "sin par";
-    const d = this.pair.draft;
-    return `par ${this.pair.ids.join(" + ")} · ${Math.round(dist(d.a, d.b))}px${this.pair.releasedAt !== null ? " · soltando" : ""}`;
-  }
-
+  /** Modo de un puntero, para el panel de datos. */
   debugMode(pointerId: string): string {
     return this.states.get(pointerId)?.mode ?? "-";
   }
