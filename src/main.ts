@@ -1,5 +1,6 @@
 import { AudioEngine } from "./audio/engine";
 import { Renderer } from "./render/renderer";
+import { Retouch } from "./render/retouch";
 import { dist, segmentDistance } from "./strings/geometry";
 import { InteractionController, type InteractionEvent, type Pointer } from "./strings/interaction";
 import { MAX_STRINGS, StringSet, type LiveString } from "./strings/model";
@@ -7,11 +8,13 @@ import type { TuningMode } from "./strings/tuning";
 import { fmtHz, fmtPoint, handSide, modeLabel, renderReadout, type ReadoutGroup } from "./ui/readout";
 import { Camera } from "./vision/camera";
 import { HandDetector } from "./vision/detector";
-import { HandTracker, PINCH_ENTER, PINCH_EXIT, type RawHand, type TrackedHand, type Vec2 } from "./vision/hands";
+import { FaceTracker } from "./vision/face";
+import { HandTracker, type RawHand, type TrackedHand, type Vec2 } from "./vision/hands";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const video = $<HTMLVideoElement>("video");
+const faceCanvas = $<HTMLCanvasElement>("face");
 const canvas = $<HTMLCanvasElement>("canvas");
 const statusEl = $("status");
 const statusText = $("status-text");
@@ -36,6 +39,7 @@ const camera = new Camera(video);
 const detector = new HandDetector();
 const tracker = new HandTracker();
 const controller = new InteractionController((p) => !!handTarget(p));
+const face = new FaceTracker();
 
 let live: LiveString[] = strings.resolve(renderer.width, renderer.height);
 let hands: TrackedHand[] = [];
@@ -50,6 +54,14 @@ let plucks = 0;
 let lastPluck: { note: string; freq: number; amp: number } | null = null;
 /** Última vez que sonó cada cuerda, para encenderla en el panel. */
 const soundedAt = new Map<string, number>();
+/** Rostro: inferencia (ms), cuadros por segundo e intensidad del retoque (0..1). */
+let faceMs = 0;
+let faceFps = 0;
+let faceFrames = 0;
+let faceTick = 0;
+let faceAmount = 0;
+let retouchAt = 0;
+let retouchFailed = false;
 
 /** En móviles la app no corre: sólo se muestra el aviso de escritorio. */
 const MOBILE = matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)").matches;
@@ -57,6 +69,10 @@ const MOBILE = matchMedia("(max-width: 760px), (hover: none) and (pointer: coars
 // El modelo (~8 MB + runtime WASM) se precarga mientras se lee la introducción.
 let detectorReady: Promise<void> | null = MOBILE ? null : detector.load();
 detectorReady?.catch(() => undefined);
+
+// Retoque de rostro: siempre activo. Si falta WebGL2 o el modelo no carga, se ve la cámara tal cual.
+const retouch = MOBILE ? null : Retouch.create(faceCanvas);
+if (retouch) face.load().catch((err) => console.warn("Sin modelo de rostro:", err));
 
 
 /* ───────────── Estado y pistas ───────────── */
@@ -228,9 +244,20 @@ function collectReadout(): ReadoutGroup[] {
       title: "Detección",
       aside: detector.delegate,
       rows: [
-        { label: "Modelo", value: `${detectFps} fps` },
-        { label: "Inferencia", value: `${inferMs.toFixed(1)} ms` },
-        { label: "Pellizco", value: `< ${PINCH_ENTER.toFixed(2)} · suelta > ${PINCH_EXIT.toFixed(2)}` },
+        { label: "Manos", value: `${detectFps} fps · ${inferMs.toFixed(1)} ms` },
+        face.ready
+          ? { label: "Rostro", value: `${faceFps} fps · ${faceMs.toFixed(1)} ms` }
+          : { label: "Rostro", value: retouch ? "cargando" : "sin WebGL2", tone: "muted" as const },
+      ],
+    });
+    const faceSeen = performance.now() - face.seenAt < 250;
+    groups.push({
+      title: "Rostro",
+      aside: faceSeen ? "detectado" : "sin rostro",
+      asideTone: faceSeen ? "active" : "muted",
+      rows: [
+        { label: "Ancho", value: faceSeen ? `${Math.round(face.width)} px` : "—", tone: faceSeen ? undefined : "muted" },
+        { label: "Retoque", value: `${Math.round(faceAmount * 100)} %`, tone: faceAmount > 0.01 ? undefined : "muted" },
       ],
     });
     // Una columna por mano, ordenadas como se ven en pantalla.
@@ -357,10 +384,36 @@ function onVideoFrame(now: number): void {
       updateHandHover();
       guideOneHand();
     }
+    if (retouch && face.ready && !retouchFailed) {
+      try {
+        // El rostro se mueve poco entre cuadros: se detecta uno sí y otro no.
+        if ((faceTick++ & 1) === 0) {
+          const f0 = performance.now();
+          face.detect(video, now);
+          const ft = performance.now() - f0;
+          faceMs = faceMs ? faceMs * 0.9 + ft * 0.1 : ft;
+          faceFrames++;
+        }
+        // El retoque entra y sale en ~200 ms para que no salte al ganar o perder la cara.
+        const dt = Math.min(100, now - retouchAt);
+        retouchAt = now;
+        const target = now - face.seenAt < 250 ? 1 : 0;
+        faceAmount += (target - faceAmount) * Math.min(1, dt / 180);
+        retouch.draw(video, face, faceAmount, face.width);
+      } catch (err) {
+        // Un fallo del retoque no puede cortar el seguimiento de manos: se apaga y queda la cámara.
+        console.error(err);
+        retouchFailed = true;
+        faceAmount = 0;
+        faceCanvas.style.display = "none";
+      }
+    }
     frames++;
     if (now - fpsT0 > 1000) {
       detectFps = Math.round((frames * 1000) / (now - fpsT0));
+      faceFps = Math.round((faceFrames * 1000) / (now - fpsT0));
       frames = 0;
+      faceFrames = 0;
       fpsT0 = now;
       const live = hands.filter((h) => !h.stale).length;
       setStatus(
@@ -454,6 +507,7 @@ async function startWithMouse(): Promise<void> {
   audio.setVolume(Number(volume.value));
   setStatus("off", "Modo mouse");
   video.classList.add("hidden");
+  faceCanvas.classList.add("hidden");
   btnVideo.setAttribute("aria-pressed", "false");
   enterStage();
 }
@@ -492,6 +546,7 @@ volume.addEventListener("input", paintVolume);
 paintVolume();
 btnVideo.addEventListener("click", () => {
   const hidden = video.classList.toggle("hidden");
+  faceCanvas.classList.toggle("hidden", hidden);
   btnVideo.setAttribute("aria-pressed", String(!hidden));
 });
 btnCamera.addEventListener("click", async () => {

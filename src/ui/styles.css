@@ -180,7 +180,7 @@ input[type="range"]:focus-visible { outline-offset: 8px; }
 .ro-note.is-active .ro-note-hz { color: var(--blue-ink); }
 .readout .is-active { color: var(--blue-ink); }
 .readout .is-muted { color: var(--ink-2); }
-@media (max-height: 860px) {
+@media (max-height: 940px) {
   .ro-group { padding: 7px 14px 8px; }
   .readout { line-height: 1.35; }
   .ro-value { line-height: 1.45; }
